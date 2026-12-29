@@ -24,9 +24,17 @@ async function request(url, { method = 'GET', body, auth = false, isFormData = f
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(url, {
+  // Bust nginx / CDN / browser cache on GET requests so admin changes appear immediately
+  let requestUrl = url;
+  if (method === 'GET') {
+    const sep = url.includes('?') ? '&' : '?';
+    requestUrl = `${url}${sep}_t=${Date.now()}`;
+  }
+
+  const res = await fetch(requestUrl, {
     method,
     headers,
+    cache: 'no-store',
     body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 
