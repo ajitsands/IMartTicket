@@ -73,6 +73,7 @@ try {
             f.departure_time,
             f.currency,
             f.seats_info,
+            f.notes AS description,
             s.id AS sector_id,
             s.origin,
             s.destination,

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Info,
   Plane,
   RefreshCw,
   Search,
@@ -589,6 +590,13 @@ export default function PublicFaresPage() {
                           <div className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                             <Clock className="h-3.5 w-3.5" />
                             <span>Departure: {fare.departure_time}</span>
+                          </div>
+                        )}
+
+                        {fare.description && (
+                          <div className="mt-1.5 inline-flex items-start gap-1.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/60 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-amber-200 max-w-full">
+                            <Info className="h-3.5 w-3.5 text-orange-500 shrink-0 mt-0.5" />
+                            <span className="break-words">{fare.description}</span>
                           </div>
                         )}
                       </div>
