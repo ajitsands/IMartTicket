@@ -248,7 +248,9 @@ try {
 
         // 1. Bulk delete by explicit fare IDs
         if (is_array($ids) && count($ids) > 0) {
-            $cleanIds = array_values(array_unique(array_filter(array_map('intval', $ids), fn($v) => $v > 0)));
+            $cleanIds = array_values(array_unique(array_filter(array_map('intval', $ids), function ($v) {
+                return $v > 0;
+            })));
             if (count($cleanIds) === 0) {
                 json_error('No valid fare IDs provided.', 422);
             }

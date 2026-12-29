@@ -50,7 +50,7 @@ function handle_vendor_logo_upload(?string $existingPath = null): ?string
     }
 
     // Delete old local uploaded file if replacing
-    if ($existingPath && str_starts_with($existingPath, '/uploads/vendors/')) {
+    if ($existingPath && strpos($existingPath, '/uploads/vendors/') === 0) {
         $oldFile = UPLOAD_DIR . DIRECTORY_SEPARATOR . basename($existingPath);
         if (is_file($oldFile)) {
             @unlink($oldFile);
@@ -174,7 +174,7 @@ try {
 
         $logoPath = $existing['logo_path'];
         if (!empty($data['remove_logo']) && ($data['remove_logo'] === '1' || $data['remove_logo'] === true)) {
-            if ($logoPath && str_starts_with($logoPath, '/uploads/vendors/')) {
+            if ($logoPath && strpos($logoPath, '/uploads/vendors/') === 0) {
                 $oldFile = UPLOAD_DIR . DIRECTORY_SEPARATOR . basename($logoPath);
                 if (is_file($oldFile)) {
                     @unlink($oldFile);

@@ -115,11 +115,15 @@ try {
         if (count($g['entries']) < 2) {
             continue;
         }
-        $prices = array_map(fn($e) => number_format($e['base_price'], 2, '.', ''), $g['entries']);
+        $prices = array_map(function ($e) {
+            return number_format($e['base_price'], 2, '.', '');
+        }, $g['entries']);
         $uniquePrices = array_unique($prices);
         $isSamePrice = count($uniquePrices) === 1;
 
-        $vendorIds = array_unique(array_map(fn($e) => $e['vendor_id'], $g['entries']));
+        $vendorIds = array_unique(array_map(function ($e) {
+            return $e['vendor_id'];
+        }, $g['entries']));
         $isSameVendor = count($vendorIds) === 1;
 
         if ($samePriceOnly && !$isSamePrice) {
@@ -131,7 +135,9 @@ try {
         }
         $totalExtraRows += count($g['entries']) - 1;
 
-        $basePrices = array_map(fn($e) => $e['base_price'], $g['entries']);
+        $basePrices = array_map(function ($e) {
+            return $e['base_price'];
+        }, $g['entries']);
         $g['entry_count'] = count($g['entries']);
         $g['is_same_price'] = $isSamePrice;
         $g['is_same_vendor'] = $isSameVendor;

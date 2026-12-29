@@ -9,7 +9,7 @@ function json_response(array $payload, int $status = 200): void
     exit;
 }
 
-function json_success(mixed $data = null, string $message = 'OK', int $status = 200): void
+function json_success($data = null, string $message = 'OK', int $status = 200): void
 {
     json_response([
         'success' => true,
@@ -18,7 +18,7 @@ function json_success(mixed $data = null, string $message = 'OK', int $status = 
     ], $status);
 }
 
-function json_error(string $message, int $status = 400, mixed $errors = null): void
+function json_error(string $message, int $status = 400, $errors = null): void
 {
     $body = [
         'success' => false,
