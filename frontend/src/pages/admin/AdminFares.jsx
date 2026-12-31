@@ -668,6 +668,7 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
                       name={f.airline_name}
                       code={f.airline_code}
                       color={f.color_hex}
+                      logo={f.airline_logo}
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">

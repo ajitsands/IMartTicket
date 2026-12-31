@@ -51,6 +51,7 @@ try {
             a.airline_name,
             a.airline_code,
             a.color_hex,
+            a.logo_path AS airline_logo,
             f.updated_at
         FROM flight_fares f
         INNER JOIN vendors v ON v.id = f.vendor_id

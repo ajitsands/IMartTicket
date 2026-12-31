@@ -199,6 +199,7 @@ export default function AdminDashboard({ onNavigate, onAddFare }) {
                         name={f.airline_name}
                         code={f.airline_code}
                         color={f.color_hex}
+                        logo={f.airline_logo}
                       />
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
                         {f.airline_name}

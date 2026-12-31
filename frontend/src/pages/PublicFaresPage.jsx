@@ -553,6 +553,7 @@ export default function PublicFaresPage() {
                         name={fare.airline_name}
                         code={fare.airline_code}
                         color={fare.color_hex}
+                        logo={fare.airline_logo}
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">

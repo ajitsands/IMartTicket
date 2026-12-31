@@ -47,7 +47,8 @@ try {
             s.destination_code,
             a.airline_name,
             a.airline_code,
-            a.color_hex AS airline_color
+            a.color_hex AS airline_color,
+            a.logo_path AS airline_logo
         FROM flight_fares f
         INNER JOIN vendors v ON v.id = f.vendor_id
         INNER JOIN sectors s ON s.id = f.sector_id
@@ -100,6 +101,7 @@ try {
                 'airline_name' => $row['airline_name'],
                 'airline_code' => $row['airline_code'],
                 'airline_color' => $row['airline_color'],
+                'airline_logo' => isset($row['airline_logo']) ? $row['airline_logo'] : null,
                 'flight_number' => $row['flight_number'],
                 'entries' => [],
             ];

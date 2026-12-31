@@ -12,7 +12,7 @@ require_admin();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $pdo = get_db();
 
-function handle_vendor_logo_upload(?string $existingPath = null): ?string
+function handle_vendor_logo_upload($existingPath = null)
 {
     if (!isset($_FILES['logo']) || $_FILES['logo']['error'] === UPLOAD_ERR_NO_FILE) {
         return $existingPath;
@@ -20,33 +20,77 @@ function handle_vendor_logo_upload(?string $existingPath = null): ?string
 
     $file = $_FILES['logo'];
     if ($file['error'] !== UPLOAD_ERR_OK) {
-        json_error('Logo upload failed.', 400);
+        $errMap = [
+            UPLOAD_ERR_INI_SIZE => 'Logo exceeds server upload_max_filesize limit.',
+            UPLOAD_ERR_FORM_SIZE => 'Logo exceeds form file size limit.',
+            UPLOAD_ERR_PARTIAL => 'Logo was only partially uploaded.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Server missing temporary upload directory.',
+            UPLOAD_ERR_CANT_WRITE => 'Server failed to write uploaded logo.',
+        ];
+        json_error($errMap[$file['error']] ?? 'Logo upload failed.', 400);
     }
 
     if ($file['size'] > MAX_UPLOAD_BYTES) {
         json_error('Logo image must be 2 MB or smaller.', 422);
     }
 
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mime = $finfo->file($file['tmp_name']);
     $allowed = [
         'image/jpeg' => 'jpg',
+        'image/pjpeg' => 'jpg',
         'image/png' => 'png',
+        'image/x-png' => 'png',
         'image/webp' => 'webp',
         'image/gif' => 'gif',
     ];
-    if (!isset($allowed[$mime])) {
+
+    $mime = '';
+    if (class_exists('finfo')) {
+        $finfo = @new finfo(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected = @$finfo->file($file['tmp_name']);
+            if (is_string($detected)) {
+                $mime = strtolower($detected);
+            }
+        }
+    }
+    if ($mime === '' && function_exists('getimagesize')) {
+        $info = @getimagesize($file['tmp_name']);
+        if (is_array($info) && !empty($info['mime'])) {
+            $mime = strtolower((string)$info['mime']);
+        }
+    }
+    if ($mime === '' && !empty($file['type'])) {
+        $mime = strtolower((string)$file['type']);
+    }
+
+    $ext = $allowed[$mime] ?? null;
+    if ($ext === null) {
+        // Extension fallback if MIME detection unavailable
+        $origExt = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+        if (in_array($origExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+            $ext = $origExt === 'jpeg' ? 'jpg' : $origExt;
+        }
+    }
+    if ($ext === null) {
         json_error('Logo must be a JPG, PNG, WEBP, or GIF image.', 422);
     }
 
     if (!is_dir(UPLOAD_DIR)) {
-        mkdir(UPLOAD_DIR, 0775, true);
+        if (!@mkdir(UPLOAD_DIR, 0755, true) && !is_dir(UPLOAD_DIR)) {
+            json_error('Could not create uploads/vendors directory. Check server folder permissions.', 500);
+        }
+    }
+    if (!is_writable(UPLOAD_DIR)) {
+        @chmod(UPLOAD_DIR, 0755);
+        if (!is_writable(UPLOAD_DIR)) {
+            json_error('uploads/vendors directory is not writable. Set permission to 755 or 775.', 500);
+        }
     }
 
-    $filename = 'vendor_' . uniqid('', true) . '.' . $allowed[$mime];
+    $filename = 'vendor_' . uniqid('', true) . '.' . $ext;
     $dest = UPLOAD_DIR . DIRECTORY_SEPARATOR . $filename;
-    if (!move_uploaded_file($file['tmp_name'], $dest)) {
-        json_error('Could not save uploaded logo.', 500);
+    if (!@move_uploaded_file($file['tmp_name'], $dest)) {
+        json_error('Could not save uploaded logo on server.', 500);
     }
 
     // Delete old local uploaded file if replacing

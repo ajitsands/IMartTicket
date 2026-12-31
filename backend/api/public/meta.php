@@ -32,7 +32,7 @@ try {
     unset($s);
 
     $airlines = $pdo->query('
-        SELECT id, airline_name, airline_code, color_hex
+        SELECT id, airline_name, airline_code, color_hex, logo_path AS airline_logo
         FROM airlines
         WHERE is_active = 1
         ORDER BY airline_name ASC

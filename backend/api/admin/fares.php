@@ -83,7 +83,8 @@ try {
                 s.destination_code,
                 a.airline_name,
                 a.airline_code,
-                a.color_hex
+                a.color_hex,
+                a.logo_path AS airline_logo
             FROM flight_fares f
             INNER JOIN vendors v ON v.id = f.vendor_id
             INNER JOIN sectors s ON s.id = f.sector_id
@@ -148,7 +149,7 @@ try {
                    v.color_hex AS vendor_color,
                    v.margin_amount, ROUND(f.base_price + v.margin_amount, 2) AS display_price,
                    s.origin, s.destination, s.origin_code, s.destination_code,
-                   a.airline_name, a.airline_code, a.color_hex
+                   a.airline_name, a.airline_code, a.color_hex, a.logo_path AS airline_logo
             FROM flight_fares f
             INNER JOIN vendors v ON v.id = f.vendor_id
             INNER JOIN sectors s ON s.id = f.sector_id
@@ -232,7 +233,7 @@ try {
                    v.color_hex AS vendor_color,
                    v.margin_amount, ROUND(f.base_price + v.margin_amount, 2) AS display_price,
                    s.origin, s.destination, s.origin_code, s.destination_code,
-                   a.airline_name, a.airline_code, a.color_hex
+                   a.airline_name, a.airline_code, a.color_hex, a.logo_path AS airline_logo
             FROM flight_fares f
             INNER JOIN vendors v ON v.id = f.vendor_id
             INNER JOIN sectors s ON s.id = f.sector_id

@@ -38,9 +38,16 @@ async function request(url, { method = 'GET', body, auth = false, isFormData = f
     body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  const data = await res.json().catch(() => null);
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
   if (!res.ok || !data?.success) {
-    const err = new Error(data?.message || `Request failed (${res.status})`);
+    const snippet = !data && text ? ` — ${text.replace(/<[^>]+>/g, ' ').trim().slice(0, 120)}` : '';
+    const err = new Error(data?.message || `Request failed (${res.status})${snippet}`);
     err.status = res.status;
     throw err;
   }
@@ -100,10 +107,29 @@ export const adminApi = {
 
   // Airlines
   getAirlines: () => request('/api/admin/airlines.php', { auth: true }),
-  createAirline: (payload) =>
-    request('/api/admin/airlines.php', { method: 'POST', body: payload, auth: true }),
-  updateAirline: (id, payload) =>
-    request(`/api/admin/airlines.php?id=${id}`, { method: 'PUT', body: payload, auth: true }),
+  createAirline: (formDataOrObj, isFormData = false) =>
+    request('/api/admin/airlines.php', {
+      method: 'POST',
+      body: formDataOrObj,
+      auth: true,
+      isFormData,
+    }),
+  updateAirline: (id, formDataOrObj, isFormData = false) => {
+    if (isFormData) {
+      formDataOrObj.append('_method', 'PUT');
+      return request(`/api/admin/airlines.php?id=${id}`, {
+        method: 'POST',
+        body: formDataOrObj,
+        auth: true,
+        isFormData: true,
+      });
+    }
+    return request(`/api/admin/airlines.php?id=${id}`, {
+      method: 'PUT',
+      body: formDataOrObj,
+      auth: true,
+    });
+  },
   deleteAirline: (id) =>
     request(`/api/admin/airlines.php?id=${id}`, { method: 'DELETE', auth: true }),
 

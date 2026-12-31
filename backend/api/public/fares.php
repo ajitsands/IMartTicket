@@ -83,6 +83,7 @@ try {
             a.airline_name,
             a.airline_code,
             a.color_hex,
+            a.logo_path AS airline_logo,
             ROUND(f.base_price + v.margin_amount, 2) AS display_price,
             f.updated_at
         FROM flight_fares f

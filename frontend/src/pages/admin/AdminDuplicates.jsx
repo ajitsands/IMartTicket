@@ -215,6 +215,7 @@ export default function AdminDuplicates({ showToast }) {
                     name={g.airline_name}
                     code={g.airline_code}
                     color={g.airline_color}
+                    logo={g.airline_logo}
                   />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
