@@ -11,24 +11,16 @@ const SANDSLAB_MAPS = 'https://maps.app.goo.gl/xH2EyPm56Bi9Nngw9';
 export default function FooterCredit({ showBrandLine = true }) {
   const [open, setOpen] = useState(false);
 
+  if (!showBrandLine) {
+    return null;
+  }
+
   return (
     <>
       <footer className="mt-10 border-t border-slate-200 dark:border-slate-800 py-6 px-4 text-center text-xs text-slate-400 dark:text-slate-500 space-y-1.5">
-        {showBrandLine && (
-          <p>
-            <span className="font-bold text-rose-600">i</span>
-            <span className="font-bold text-slate-700 dark:text-slate-300">Mart</span> Flight Pricing • Fares are subject to seat availability at the time of booking.
-          </p>
-        )}
         <p>
-          Engineered by{' '}
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="font-bold text-orange-600 dark:text-amber-400 hover:underline cursor-pointer"
-          >
-            SaNDS Lab
-          </button>
+          <span className="font-bold text-rose-600">i</span>
+          <span className="font-bold text-slate-700 dark:text-slate-300">Mart</span> Flight Pricing • Fares are subject to seat availability at the time of booking.
         </p>
       </footer>
 
