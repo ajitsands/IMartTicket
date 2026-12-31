@@ -190,7 +190,43 @@ function parseDepartureTimeLine(line) {
 }
 
 function isMetaInfoLine(line) {
-  return /^(cabin\s*baggage|baggage\s*:|\(?meal\b)/i.test(stripEmojis(line));
+  return /^(cabin\s*baggage|baggage\s*[:\-]|\(?meal\b)/i.test(stripEmojis(line));
+}
+
+function parseInlineBulletFareLine(rawLine) {
+  // Matches Format A:
+  //   "* 02 JAN CCJ JED   - 6E - 42900"
+  //   "* 12 JAN CCJ JED   - SV 717 - 40900"
+  //   "* 01 JAN COK JED   - SV 775 - 37900"
+  const cleaned = stripEmojis(rawLine).replace(/^[*•·\-]\s*/, '').trim();
+  const m = cleaned.match(
+    /^(\d{1,2})\s*[\-\/]?\s*(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEPT?|SEPTEMBER|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\.?(?:\s+(\d{2,4}))?\s+([A-Za-z]{3})\s*[\-\/]?\s*([A-Za-z]{3})\s*[-–—:]+\s*([A-Za-z]{2}|[0-9][A-Za-z]|[A-Za-z][0-9])(?:\s*[\-]?\s*(\d{2,4}(?:\s*\/\s*\d{2,4})?))?\s*[-–—:]+\s*(?:RS\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  );
+  if (!m) return null;
+
+  const dayNum = parseInt(m[1], 10);
+  const monthNum = MONTHS[m[2].toUpperCase()];
+  const explicitYear = m[3] || null;
+  const originCode = m[4].toUpperCase();
+  const destCode = m[5].toUpperCase();
+  const airlineCode = m[6].toUpperCase();
+  const flightDigits = m[7] ? m[7].replace(/\s+/g, '') : '';
+  const basePrice = parseFloat(m[8].replace(/,/g, ''));
+
+  if (!monthNum || dayNum < 1 || dayNum > 31) return null;
+  if (MONTHS[originCode] || MONTHS[destCode] || originCode === destCode) return null;
+  if (!Number.isFinite(basePrice) || basePrice <= 0) return null;
+
+  return {
+    origin_code: originCode,
+    destination_code: destCode,
+    origin: (CITY_CODE_MAP[originCode] && CITY_CODE_MAP[originCode].name) || originCode,
+    destination: (CITY_CODE_MAP[destCode] && CITY_CODE_MAP[destCode].name) || destCode,
+    airline_code: airlineCode,
+    flight_number: flightDigits ? normalizeFlightNumber(airlineCode, flightDigits) : '',
+    travel_date: resolveTravelDate(dayNum, monthNum, explicitYear),
+    base_price: basePrice,
+  };
 }
 
 /**
@@ -258,6 +294,10 @@ function extractAirlineAndFlight(text) {
 }
 
 function extractBaggage(text) {
+  const mFull = text.match(/BAGGAGE\s*[:\-]\s*(.+)$/i);
+  if (mFull) {
+    return mFull[1].replace(/\s+/g, ' ').trim();
+  }
   const m1 = text.match(/(\d+\s*\+\s*\d+\s*(?:KG)?|\d+\s*KG|\d+\s*PC)/i);
   if (!m1) return '';
   let val = m1[1].toUpperCase().replace(/\s+/g, '');
@@ -363,13 +403,14 @@ function parseBaggageSubheaderLine(rawLine) {
 function parseFareLine(rawLine) {
   const cleaned = stripEmojis(rawLine);
 
-  // Match one or more day numbers followed by a month name (optional trailing dot & year)
+  // Match one or more day numbers followed by a month name (optional hyphen/dot/year)
+  // Supports: "01-Jan\t37900\t:- IX 391", "07,08-Jan\t33900", "09-11-Jan\t30500", "07,08,09,10 Jan-28300"
   const dateBlockMatch = cleaned.match(
     /^([\d\s,\-\/]+?)\s*(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEPT?|SEPTEMBER|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\.?(?:\s+(\d{2,4}))?(?:\s*[:\-–—]\s*|\s+)(.+)$/i
   );
   if (!dateBlockMatch) return null;
 
-  const daysRaw = dateBlockMatch[1];
+  const daysRaw = dateBlockMatch[1].replace(/[\-\s]+$/, '').trim();
   const monthKey = dateBlockMatch[2].toUpperCase();
   const monthNum = MONTHS[monthKey];
   const explicitYear = dateBlockMatch[3] || null;
@@ -378,11 +419,25 @@ function parseFareLine(rawLine) {
   if (!monthNum) return null;
 
   // Ensure daysRaw contains only day tokens (digits separated by commas, spaces, or hyphens)
-  if (!/^\d{1,2}(?:[\s,\-]+\d{1,2})*$/.test(daysRaw.trim())) return null;
-  const dayNumbers = daysRaw
-    .match(/\d{1,2}/g)
-    .map((n) => parseInt(n, 10))
-    .filter((n) => n >= 1 && n <= 31);
+  if (!/^\d{1,2}(?:[\s,\-]+\d{1,2})*$/.test(daysRaw)) return null;
+
+  // Expand day ranges like "09-11" (when separated by hyphen with no comma) into [9, 10, 11]
+  let dayNumbers = [];
+  if (/^\d{1,2}\s*-\s*\d{1,2}$/.test(daysRaw)) {
+    const [d1, d2] = daysRaw.split('-').map((n) => parseInt(n.trim(), 10));
+    if (d1 >= 1 && d2 <= 31 && d1 < d2 && d2 - d1 <= 15) {
+      for (let d = d1; d <= d2; d++) {
+        dayNumbers.push(d);
+      }
+    } else {
+      dayNumbers = [d1, d2].filter((n) => n >= 1 && n <= 31);
+    }
+  } else {
+    dayNumbers = daysRaw
+      .match(/\d{1,2}/g)
+      .map((n) => parseInt(n, 10))
+      .filter((n) => n >= 1 && n <= 31);
+  }
   if (dayNumbers.length === 0) return null;
 
   // Extract price (supports "00", "18,200/-", "19200/-", "36500", "Rs. 10000")
@@ -618,9 +673,42 @@ export function parseWhatsAppFares(rawText, options = {}) {
       }
       if (isMetaInfoLine(line)) {
         const b = extractBaggage(line);
-        if (b && !currentSector.baggage) currentSector.baggage = b;
+        if (b) currentSector.baggage = b;
         continue;
       }
+    }
+
+    // Format A: bulleted inline fare line ("* 02 JAN CCJ JED - 6E - 42900" or "* 12 JAN CCJ JED - SV 717 - 40900")
+    const inlineFare = parseInlineBulletFareLine(line);
+    if (inlineFare) {
+      const airlineInfo = resolveAirline(inlineFare.airline_code);
+      const noteParts = [];
+      if (currentSector && currentSector.baggage) {
+        noteParts.push(`Baggage: ${currentSector.baggage}`);
+      }
+      if (currentSector && currentSector.infant_note) {
+        noteParts.push(currentSector.infant_note);
+      }
+      const isPast = inlineFare.travel_date < todayISO;
+      results.push({
+        _key: `${results.length}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        selected: !isPast,
+        origin_code: inlineFare.origin_code,
+        destination_code: inlineFare.destination_code,
+        origin: inlineFare.origin,
+        destination: inlineFare.destination,
+        airline_code: airlineInfo.code || inlineFare.airline_code,
+        airline_name: airlineInfo.name,
+        airline_color: airlineInfo.color,
+        travel_date: inlineFare.travel_date,
+        flight_number: inlineFare.flight_number,
+        departure_time: '',
+        base_price: inlineFare.base_price,
+        currency: 'INR',
+        seats_info: '',
+        notes: noteParts.join(' | ').slice(0, 250),
+      });
+      continue;
     }
 
     const baggageSub = parseBaggageSubheaderLine(line);
