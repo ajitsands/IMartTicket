@@ -27,6 +27,8 @@ function format_admin_fare(array $row): array
 try {
     if ($method === 'GET') {
         $date = trim((string)($_GET['date'] ?? ''));
+        $dateFrom = trim((string)($_GET['date_from'] ?? ''));
+        $dateTo = trim((string)($_GET['date_to'] ?? ''));
         $sectorId = isset($_GET['sector_id']) && $_GET['sector_id'] !== '' ? (int)$_GET['sector_id'] : null;
         $vendorId = isset($_GET['vendor_id']) && $_GET['vendor_id'] !== '' ? (int)$_GET['vendor_id'] : null;
         $status = trim((string)($_GET['status'] ?? ''));
@@ -35,7 +37,15 @@ try {
         $where = ['1=1'];
         $params = [];
 
-        if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+            $where[] = 'f.travel_date >= ?';
+            $params[] = $dateFrom;
+        }
+        if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+            $where[] = 'f.travel_date <= ?';
+            $params[] = $dateTo;
+        }
+        if ($dateFrom === '' && $dateTo === '' && $date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             $where[] = 'f.travel_date = ?';
             $params[] = $date;
         }
@@ -245,6 +255,18 @@ try {
         $vendorId = isset($_GET['vendor_id']) ? (int)$_GET['vendor_id'] : (int)($data['vendor_id'] ?? 0);
         $ids = $data['ids'] ?? [];
         $date = trim((string)($_GET['date'] ?? ($data['date'] ?? '')));
+        $dateFrom = trim((string)($_GET['date_from'] ?? ($data['date_from'] ?? '')));
+        $dateTo = trim((string)($_GET['date_to'] ?? ($data['date_to'] ?? '')));
+        $clearAll = (isset($_GET['clear_all']) && ($_GET['clear_all'] === '1' || $_GET['clear_all'] === 'true'))
+            || !empty($data['clear_all']);
+
+        // 0. Clear ALL flight fares at once
+        if ($clearAll) {
+            $count = (int)$pdo->query('SELECT COUNT(*) FROM flight_fares')->fetchColumn();
+            $pdo->exec('DELETE FROM flight_fares');
+            $pdo->exec('ALTER TABLE flight_fares AUTO_INCREMENT = 1');
+            json_success(['deleted' => $count], "Cleared all {$count} flight fare" . ($count === 1 ? '' : 's') . ' from database.');
+        }
 
         // 1. Bulk delete by explicit fare IDs
         if (is_array($ids) && count($ids) > 0) {
@@ -261,15 +283,24 @@ try {
             json_success(['deleted' => $count], "Deleted {$count} flight fare" . ($count === 1 ? '' : 's') . ' successfully.');
         }
 
-        // 2. Delete all fares for a particular vendor (optionally scoped to a date)
+        // 2. Delete all fares for a particular vendor (optionally scoped to a date or date range)
         if ($vendorId > 0) {
-            if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-                $del = $pdo->prepare('DELETE FROM flight_fares WHERE vendor_id = ? AND travel_date = ?');
-                $del->execute([$vendorId, $date]);
-            } else {
-                $del = $pdo->prepare('DELETE FROM flight_fares WHERE vendor_id = ?');
-                $del->execute([$vendorId]);
+            $delWhere = ['vendor_id = ?'];
+            $delParams = [$vendorId];
+            if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+                $delWhere[] = 'travel_date >= ?';
+                $delParams[] = $dateFrom;
             }
+            if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+                $delWhere[] = 'travel_date <= ?';
+                $delParams[] = $dateTo;
+            }
+            if ($dateFrom === '' && $dateTo === '' && $date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                $delWhere[] = 'travel_date = ?';
+                $delParams[] = $date;
+            }
+            $del = $pdo->prepare('DELETE FROM flight_fares WHERE ' . implode(' AND ', $delWhere));
+            $del->execute($delParams);
             $count = $del->rowCount();
             json_success(['deleted' => $count], "Deleted {$count} flight fare" . ($count === 1 ? '' : 's') . ' for the selected vendor.');
         }

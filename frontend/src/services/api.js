@@ -133,11 +133,18 @@ export const adminApi = {
     request(`/api/admin/fares.php?id=${id}`, { method: 'DELETE', auth: true }),
   bulkDeleteFares: (ids) =>
     request('/api/admin/fares.php', { method: 'DELETE', body: { ids }, auth: true }),
-  deleteVendorFares: (vendorId, date = '') =>
-    request(`/api/admin/fares.php${qs({ vendor_id: vendorId, date })}`, {
+  deleteVendorFares: (vendorId, dateOrRange = '') => {
+    const params =
+      typeof dateOrRange === 'object' && dateOrRange !== null
+        ? { vendor_id: vendorId, date_from: dateOrRange.date_from || '', date_to: dateOrRange.date_to || '' }
+        : { vendor_id: vendorId, date: dateOrRange };
+    return request(`/api/admin/fares.php${qs(params)}`, {
       method: 'DELETE',
       auth: true,
-    }),
+    });
+  },
+  clearAllFares: () =>
+    request('/api/admin/fares.php?clear_all=1', { method: 'DELETE', auth: true }),
   bulkImportFares: (payload) =>
     request('/api/admin/bulk_import_fares.php', { method: 'POST', body: payload, auth: true }),
   getDuplicates: (params) =>

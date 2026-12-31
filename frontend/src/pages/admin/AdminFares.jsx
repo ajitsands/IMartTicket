@@ -48,8 +48,9 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
   const [airlines, setAirlines] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Filters (defaults to today's price list)
-  const [filterDate, setFilterDate] = useState(getTodayISO());
+  // Filters (defaults to today's price list; supports Date Between range)
+  const [dateFrom, setDateFrom] = useState(getTodayISO());
+  const [dateTo, setDateTo] = useState(getTodayISO());
   const [filterSector, setFilterSector] = useState('');
   const [filterVendor, setFilterVendor] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
@@ -81,7 +82,8 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
     setLoading(true);
     try {
       const res = await adminApi.getFares({
-        date: filterDate,
+        date_from: dateFrom,
+        date_to: dateTo,
         sector_id: filterSector,
         vendor_id: filterVendor,
         status: filterStatus,
@@ -94,7 +96,7 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
     } finally {
       setLoading(false);
     }
-  }, [filterDate, filterSector, filterVendor, filterStatus, search, showToast]);
+  }, [dateFrom, dateTo, filterSector, filterVendor, filterStatus, search, showToast]);
 
   useEffect(() => {
     loadLookups().catch((err) => showToast(err.message, 'error'));
@@ -233,17 +235,45 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
     [vendors, filterVendor]
   );
 
+  const getDateRangeLabel = () => {
+    if (dateFrom && dateTo) {
+      return dateFrom === dateTo
+        ? formatDisplayDate(dateFrom)
+        : `${formatDisplayDate(dateFrom)} – ${formatDisplayDate(dateTo)}`;
+    }
+    if (dateFrom) return `From ${formatDisplayDate(dateFrom)}`;
+    if (dateTo) return `Until ${formatDisplayDate(dateTo)}`;
+    return 'All Dates';
+  };
+
   const handleDeleteVendorItems = () => {
     if (!selectedFilterVendor) return;
-    const scopeLabel = filterDate
-      ? `on ${formatDisplayDate(filterDate)}`
-      : 'across ALL dates';
+    const scopeLabel =
+      dateFrom || dateTo ? `between ${getDateRangeLabel()}` : 'across ALL dates';
     setConfirmState({
       title: `Delete ${selectedFilterVendor.vendor_code} Fares`,
       message: `Are you sure you want to delete ALL flight fares from "${selectedFilterVendor.vendor_name}" (${selectedFilterVendor.vendor_code}) ${scopeLabel}? This action cannot be undone.`,
       confirmText: 'Delete Vendor Fares',
       action: async () => {
-        const res = await adminApi.deleteVendorFares(selectedFilterVendor.id, filterDate);
+        const res = await adminApi.deleteVendorFares(selectedFilterVendor.id, {
+          date_from: dateFrom,
+          date_to: dateTo,
+        });
+        showToast(res.message);
+        setSelectedIds([]);
+        loadFares();
+      },
+    });
+  };
+
+  const handleClearAllData = () => {
+    setConfirmState({
+      title: 'Clear All Flight Prices',
+      message:
+        'Are you sure you want to permanently DELETE ALL flight pricing data across all vendors and all dates? Vendors, sectors, and airlines will be kept.',
+      confirmText: 'Clear All Data',
+      action: async () => {
+        const res = await adminApi.clearAllFares();
         showToast(res.message);
         setSelectedIds([]);
         loadFares();
@@ -285,9 +315,10 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
       return;
     }
     try {
-      const title = filterDate
-        ? `iMart Available Flight Fares (${formatDisplayDate(filterDate)})`
-        : 'iMart Available Flight Fares';
+      const title =
+        dateFrom || dateTo
+          ? `iMart Available Flight Fares (${getDateRangeLabel()})`
+          : 'iMart Available Flight Fares';
       const text = `${formatFaresListForWhatsApp(liveFares, title)}\n🔗 ${window.location.origin}`;
       await copyToClipboard(text);
       showToast(`Copied ${liveFares.length} live fare${liveFares.length === 1 ? '' : 's'} for WhatsApp (vendor details hidden).`);
@@ -339,6 +370,15 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
           </button>
           <button
             type="button"
+            onClick={handleClearAllData}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/60 px-3.5 py-2.5 text-sm font-semibold text-red-700 dark:text-red-300 cursor-pointer"
+            title="Clear all flight pricing records at once"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>Clear All</span>
+          </button>
+          <button
+            type="button"
             onClick={openCreate}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-400 px-4 py-2.5 text-sm font-bold text-white shadow-sm cursor-pointer"
           >
@@ -349,76 +389,179 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
       </div>
 
       {/* Filters */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="flex items-center gap-1.5">
-          <input
-            type="date"
-            value={filterDate}
-            onChange={(e) => setFilterDate(e.target.value)}
-            className="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
-          />
-          {filterDate ? (
-            <button
-              type="button"
-              onClick={() => setFilterDate('')}
-              title="Show all dates"
-              className="h-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          {/* Date From */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              From Date
+            </label>
+            <input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDateFrom(v);
+                if (v && dateTo && v > dateTo) setDateTo(v);
+              }}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
+            />
+          </div>
+
+          {/* Date To */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              To Date
+            </label>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDateTo(v);
+                if (v && dateFrom && v < dateFrom) setDateFrom(v);
+              }}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Sector
+            </label>
+            <select
+              value={filterSector}
+              onChange={(e) => setFilterSector(e.target.value)}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
             >
-              All
-            </button>
-          ) : (
+              <option value="">All Sectors</option>
+              {sectors.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.origin} → {s.destination}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Vendor
+            </label>
+            <select
+              value={filterVendor}
+              onChange={(e) => setFilterVendor(e.target.value)}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
+            >
+              <option value="">All Vendors</option>
+              {vendors.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.vendor_name} ({v.vendor_code})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Status
+            </label>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
+            >
+              <option value="">All Status</option>
+              <option value="available">Live / Available</option>
+              <option value="completed">Booking Completed</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Search
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search..."
+                className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-8 pr-3 text-xs text-slate-900 dark:text-white outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Date Range Shortcuts */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-400 mr-1">Quick Range:</span>
             <button
               type="button"
-              onClick={() => setFilterDate(getTodayISO())}
-              title="Show today's fares"
-              className="h-10 shrink-0 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 px-2.5 text-[11px] font-semibold text-orange-700 dark:text-amber-300 hover:bg-amber-100 cursor-pointer"
+              onClick={() => {
+                const t = getTodayISO();
+                setDateFrom(t);
+                setDateTo(t);
+              }}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                dateFrom === getTodayISO() && dateTo === getTodayISO()
+                  ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-orange-700 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
             >
               Today
             </button>
-          )}
-        </div>
-        <select
-          value={filterSector}
-          onChange={(e) => setFilterSector(e.target.value)}
-          className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
-        >
-          <option value="">All Sectors</option>
-          {sectors.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.origin} → {s.destination}
-            </option>
-          ))}
-        </select>
-        <select
-          value={filterVendor}
-          onChange={(e) => setFilterVendor(e.target.value)}
-          className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
-        >
-          <option value="">All Vendors</option>
-          {vendors.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.vendor_name} ({v.vendor_code})
-            </option>
-          ))}
-        </select>
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
-        >
-          <option value="">All Status</option>
-          <option value="available">Live / Available</option>
-          <option value="completed">Booking Completed</option>
-        </select>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search..."
-            className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 pl-8 pr-3 text-xs text-slate-900 dark:text-white outline-none focus:border-amber-500"
-          />
+            <button
+              type="button"
+              onClick={() => {
+                const start = new Date();
+                const end = new Date();
+                end.setDate(end.getDate() + 7);
+                const fmt = (d) =>
+                  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                setDateFrom(fmt(start));
+                setDateTo(fmt(end));
+              }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Next 7 Days
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const start = new Date();
+                const end = new Date();
+                end.setDate(end.getDate() + 30);
+                const fmt = (d) =>
+                  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                setDateFrom(fmt(start));
+                setDateTo(fmt(end));
+              }}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Next 30 Days
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom('');
+                setDateTo('');
+              }}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                !dateFrom && !dateTo
+                  ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-orange-700 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              All Dates
+            </button>
+          </div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Showing: <span className="text-slate-900 dark:text-white">{getDateRangeLabel()}</span> ({fares.length} fare{fares.length === 1 ? '' : 's'})
+          </div>
         </div>
       </div>
 
@@ -474,8 +617,7 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>
-                  Delete {selectedFilterVendor.vendor_code} Fares
-                  {filterDate ? ` (${formatDisplayDate(filterDate)})` : ' (All Dates)'}
+                  Delete {selectedFilterVendor.vendor_code} Fares ({getDateRangeLabel()})
                 </span>
               </button>
             )}
