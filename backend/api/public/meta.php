@@ -67,25 +67,38 @@ try {
     }
     unset($d);
 
-    // Public WhatsApp booking number configured by admin (default: 919895491290)
-    $waNumber = '919895491290';
+    // Public site & contact info configured by admin
+    $siteInfo = [
+        'whatsapp_booking_number' => '918590260420',
+        'emergency_support_phone' => '+919895491290',
+        'fare_update_mon_sat' => '10 AM - 8 PM',
+        'fare_update_sun' => '10 AM - 5 PM',
+        'company_name' => 'I MART TOURS & TRAVELS',
+        'company_address' => 'Parappanangadi Road, Near Citypark Hotel, Ground floor, Kunnummal Complex, Chemmad, Malappuram Dt 676306',
+        'company_email' => 'imart.travels@gmail.com',
+        'instagram_url' => 'https://www.instagram.com/imart.travels?fqnt=ejI3aTZneGU4MGY0',
+        'facebook_url' => 'https://www.facebook.com/share/1FVTcjzFBz/',
+    ];
     try {
-        $waStmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
-        $waStmt->execute(['whatsapp_booking_number']);
-        $waVal = $waStmt->fetchColumn();
-        if ($waVal !== false && trim((string)$waVal) !== '') {
-            $digits = preg_replace('/\D+/', '', (string)$waVal);
-            if ($digits !== '') {
-                $waNumber = $digits;
+        $sRows = $pdo->query('SELECT setting_key, setting_value FROM settings')->fetchAll();
+        foreach ($sRows as $sr) {
+            $sk = (string)$sr['setting_key'];
+            if (array_key_exists($sk, $siteInfo) && $sr['setting_value'] !== null && trim((string)$sr['setting_value']) !== '') {
+                $siteInfo[$sk] = trim((string)$sr['setting_value']);
             }
         }
+        $digits = preg_replace('/\D+/', '', $siteInfo['whatsapp_booking_number']);
+        if ($digits !== '') {
+            $siteInfo['whatsapp_booking_number'] = $digits;
+        }
     } catch (Throwable $ignored) {
-        // fallback to default
+        // fallback to defaults
     }
 
     json_success([
         'today' => date('Y-m-d'),
-        'whatsapp_booking_number' => $waNumber,
+        'whatsapp_booking_number' => $siteInfo['whatsapp_booking_number'],
+        'site_info' => $siteInfo,
         'sectors' => $sectors,
         'airlines' => $airlines,
         'available_dates' => $availableDates,

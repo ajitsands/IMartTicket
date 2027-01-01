@@ -23,31 +23,69 @@ function ensure_settings_table(PDO $pdo): void
     ");
 }
 
-function clean_whatsapp_number(string $raw): string
+function clean_digits(string $raw): string
 {
     return preg_replace('/\D+/', '', $raw) ?? '';
+}
+
+function default_site_settings(): array
+{
+    return [
+        'whatsapp_booking_number' => '918590260420',
+        'emergency_support_phone' => '+919895491290',
+        'fare_update_mon_sat' => '10 AM - 8 PM',
+        'fare_update_sun' => '10 AM - 5 PM',
+        'company_name' => 'I MART TOURS & TRAVELS',
+        'company_address' => 'Parappanangadi Road, Near Citypark Hotel, Ground floor, Kunnummal Complex, Chemmad, Malappuram Dt 676306',
+        'company_email' => 'imart.travels@gmail.com',
+        'instagram_url' => 'https://www.instagram.com/imart.travels?fqnt=ejI3aTZneGU4MGY0',
+        'facebook_url' => 'https://www.facebook.com/share/1FVTcjzFBz/',
+    ];
+}
+
+function load_all_settings(PDO $pdo): array
+{
+    $defaults = default_site_settings();
+    $rows = $pdo->query('SELECT setting_key, setting_value FROM settings')->fetchAll();
+    foreach ($rows as $r) {
+        $key = (string)$r['setting_key'];
+        if (array_key_exists($key, $defaults) && $r['setting_value'] !== null && trim((string)$r['setting_value']) !== '') {
+            $defaults[$key] = trim((string)$r['setting_value']);
+        }
+    }
+    $defaults['whatsapp_booking_number'] = clean_digits($defaults['whatsapp_booking_number']) ?: '918590260420';
+    return $defaults;
 }
 
 try {
     ensure_settings_table($pdo);
 
     if ($method === 'GET') {
-        $stmt = $pdo->prepare('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1');
-        $stmt->execute(['whatsapp_booking_number']);
-        $val = $stmt->fetchColumn();
-        $number = ($val !== false && trim((string)$val) !== '') ? clean_whatsapp_number((string)$val) : '919895491290';
-
-        json_success([
-            'whatsapp_booking_number' => $number,
-        ]);
+        json_success(load_all_settings($pdo));
     }
 
     if ($method === 'PUT' || $method === 'PATCH' || $method === 'POST') {
         $data = read_json_body();
-        $number = clean_whatsapp_number((string)($data['whatsapp_booking_number'] ?? ''));
+        $defaults = default_site_settings();
+        $current = load_all_settings($pdo);
 
-        if ($number === '' || strlen($number) < 8 || strlen($number) > 15) {
-            json_error('Please enter a valid WhatsApp number with country code (e.g. 919895491290).', 422);
+        $toSave = [];
+        foreach (array_keys($defaults) as $key) {
+            if (!array_key_exists($key, $data)) {
+                continue;
+            }
+            $val = trim((string)$data[$key]);
+            if ($key === 'whatsapp_booking_number') {
+                $val = clean_digits($val);
+                if ($val === '' || strlen($val) < 8 || strlen($val) > 15) {
+                    json_error('Please enter a valid Booking WhatsApp number with country code (e.g. 918590260420).', 422);
+                }
+            }
+            $toSave[$key] = $val;
+        }
+
+        if (count($toSave) === 0) {
+            json_error('No settings provided to update.', 422);
         }
 
         $stmt = $pdo->prepare('
@@ -55,11 +93,11 @@ try {
             VALUES (?, ?)
             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
         ');
-        $stmt->execute(['whatsapp_booking_number', $number]);
+        foreach ($toSave as $k => $v) {
+            $stmt->execute([$k, $v]);
+        }
 
-        json_success([
-            'whatsapp_booking_number' => $number,
-        ], 'WhatsApp booking number updated successfully.');
+        json_success(load_all_settings($pdo), 'Settings updated successfully.');
     }
 
     json_error('Method not allowed.', 405);

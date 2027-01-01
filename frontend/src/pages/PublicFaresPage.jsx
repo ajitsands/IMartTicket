@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Building2,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Clock,
   Info,
+  Mail,
   Plane,
   RefreshCw,
   Search,
@@ -16,6 +18,7 @@ import {
   Check,
   MapPin,
   MessageCircle,
+  Phone,
 } from 'lucide-react';
 import { publicApi } from '../services/api';
 import {
@@ -45,7 +48,19 @@ export default function PublicFaresPage() {
     sectors: [],
     airlines: [],
     available_dates: [],
-    whatsapp_booking_number: '919895491290',
+    whatsapp_booking_number: '918590260420',
+    site_info: {
+      whatsapp_booking_number: '918590260420',
+      emergency_support_phone: '+919895491290',
+      fare_update_mon_sat: '10 AM - 8 PM',
+      fare_update_sun: '10 AM - 5 PM',
+      company_name: 'I MART TOURS & TRAVELS',
+      company_address:
+        'Parappanangadi Road, Near Citypark Hotel, Ground floor, Kunnummal Complex, Chemmad, Malappuram Dt 676306',
+      company_email: 'imart.travels@gmail.com',
+      instagram_url: 'https://www.instagram.com/imart.travels?fqnt=ejI3aTZneGU4MGY0',
+      facebook_url: 'https://www.facebook.com/share/1FVTcjzFBz/',
+    },
   });
   const [faresData, setFaresData] = useState({ fares: [], count: 0, lowest_price: null });
   const [loading, setLoading] = useState(true);
@@ -129,8 +144,13 @@ export default function PublicFaresPage() {
     }
   };
 
+  const siteInfo = meta.site_info || {};
+  const bookingWaDigits =
+    (siteInfo.whatsapp_booking_number || meta.whatsapp_booking_number || '918590260420').replace(/\D+/g, '') ||
+    '918590260420';
+  const emergencyTel = (siteInfo.emergency_support_phone || '+919895491290').replace(/[^\d+]/g, '');
+
   const getBookNowWhatsAppUrl = (fare) => {
-    const number = (meta.whatsapp_booking_number || '919895491290').replace(/\D+/g, '') || '919895491290';
     const message = [
       'Hello iMart, I would like to book this flight:',
       '',
@@ -138,7 +158,7 @@ export default function PublicFaresPage() {
       '',
       'Please confirm seat availability and booking process.',
     ].join('\n');
-    return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/${bookingWaDigits}?text=${encodeURIComponent(message)}`;
   };
 
   const resetFilters = () => {
@@ -635,6 +655,137 @@ export default function PublicFaresPage() {
             })}
           </div>
         )}
+        {/* Company Info, Fare Update Time, Contact & Social Media */}
+        <section className="mt-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Fare Update Time */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-amber-400">
+                <Clock className="h-4 w-4" />
+                <span>Fare Update Time</span>
+              </div>
+              <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 px-3.5 py-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">MON - SAT</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">
+                    {siteInfo.fare_update_mon_sat || '10 AM - 8 PM'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-amber-200/50 dark:border-amber-900/40 pt-1.5">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">SUN</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white">
+                    {siteInfo.fare_update_sun || '10 AM - 5 PM'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Booking & Emergency Support */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-amber-400">
+                <Phone className="h-4 w-4" />
+                <span>Booking &amp; Support</span>
+              </div>
+              <div className="space-y-2">
+                <a
+                  href={`https://wa.me/${bookingWaDigits}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2.5 text-white transition-colors"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-medium text-emerald-100 uppercase tracking-wide">
+                      For Booking &amp; Enquiry (WhatsApp)
+                    </div>
+                    <div className="text-xs font-extrabold font-mono">+{bookingWaDigits}</div>
+                  </div>
+                </a>
+
+                {siteInfo.emergency_support_phone && (
+                  <a
+                    href={`tel:${emergencyTel}`}
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-orange-300 dark:hover:border-amber-700 px-3.5 py-2.5 text-slate-900 dark:text-white transition-colors"
+                  >
+                    <Phone className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                        For Emergency Support
+                      </div>
+                      <div className="text-xs font-extrabold font-mono">
+                        {siteInfo.emergency_support_phone}
+                      </div>
+                    </div>
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {/* Company Details & Social Media */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-amber-400">
+                <Building2 className="h-4 w-4" />
+                <span>Company Details</span>
+              </div>
+              <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
+                <div className="font-extrabold text-slate-900 dark:text-white">
+                  {siteInfo.company_name || 'I MART TOURS & TRAVELS'}
+                </div>
+                {siteInfo.company_address && (
+                  <div className="flex items-start gap-1.5 leading-relaxed">
+                    <MapPin className="h-3.5 w-3.5 text-orange-500 shrink-0 mt-0.5" />
+                    <span>{siteInfo.company_address}</span>
+                  </div>
+                )}
+                {siteInfo.company_email && (
+                  <a
+                    href={`mailto:${siteInfo.company_email}`}
+                    className="inline-flex items-center gap-1.5 font-semibold text-orange-600 dark:text-amber-400 hover:underline"
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span>{siteInfo.company_email}</span>
+                  </a>
+                )}
+              </div>
+
+              {(siteInfo.facebook_url || siteInfo.instagram_url) && (
+                <div className="pt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-slate-400">Connect:</span>
+                  {siteInfo.facebook_url && (
+                    <a
+                      href={siteInfo.facebook_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Follow us on Facebook"
+                      title="Facebook"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1877F2] hover:brightness-110 px-2.5 py-1.5 text-[11px] font-bold text-white transition-all"
+                    >
+                      <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
+                      </svg>
+                      <span>Facebook</span>
+                    </a>
+                  )}
+                  {siteInfo.instagram_url && (
+                    <a
+                      href={siteInfo.instagram_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Follow us on Instagram"
+                      title="Instagram"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] hover:brightness-110 px-2.5 py-1.5 text-[11px] font-bold text-white transition-all"
+                    >
+                      <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+                      </svg>
+                      <span>Instagram</span>
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       </main>
 
       <FooterCredit showBrandLine />
