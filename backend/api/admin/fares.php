@@ -30,6 +30,8 @@ try {
         $dateFrom = trim((string)($_GET['date_from'] ?? ''));
         $dateTo = trim((string)($_GET['date_to'] ?? ''));
         $sectorId = isset($_GET['sector_id']) && $_GET['sector_id'] !== '' ? (int)$_GET['sector_id'] : null;
+        $originFilter = trim((string)($_GET['origin'] ?? ''));
+        $destFilter = trim((string)($_GET['destination'] ?? ''));
         $vendorId = isset($_GET['vendor_id']) && $_GET['vendor_id'] !== '' ? (int)$_GET['vendor_id'] : null;
         $status = trim((string)($_GET['status'] ?? ''));
         $search = trim((string)($_GET['search'] ?? ''));
@@ -52,6 +54,16 @@ try {
         if ($sectorId !== null && $sectorId > 0) {
             $where[] = 'f.sector_id = ?';
             $params[] = $sectorId;
+        }
+        if ($originFilter !== '') {
+            $where[] = '(UPPER(s.origin) = UPPER(?) OR UPPER(COALESCE(s.origin_code, \'\')) = UPPER(?))';
+            $params[] = $originFilter;
+            $params[] = $originFilter;
+        }
+        if ($destFilter !== '') {
+            $where[] = '(UPPER(s.destination) = UPPER(?) OR UPPER(COALESCE(s.destination_code, \'\')) = UPPER(?))';
+            $params[] = $destFilter;
+            $params[] = $destFilter;
         }
         if ($vendorId !== null && $vendorId > 0) {
             $where[] = 'f.vendor_id = ?';

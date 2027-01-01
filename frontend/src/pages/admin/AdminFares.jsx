@@ -29,6 +29,7 @@ import Modal from '../../components/Modal';
 import ConfirmModal from '../../components/ConfirmModal';
 import AirlineBadge from '../../components/AirlineBadge';
 import BulkImportModal from './BulkImportModal';
+import CalendarFareView from '../../components/CalendarFareView';
 
 const emptyForm = () => ({
   vendor_id: '',
@@ -50,10 +51,11 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
   const [airlines, setAirlines] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Filters (defaults to today's price list; supports Date Between range)
+  // Filters (defaults to today's price list; supports Date Between range & From/To)
   const [dateFrom, setDateFrom] = useState(getTodayISO());
   const [dateTo, setDateTo] = useState(getTodayISO());
-  const [filterSector, setFilterSector] = useState('');
+  const [originFilter, setOriginFilter] = useState('');
+  const [destFilter, setDestFilter] = useState('');
   const [filterVendor, setFilterVendor] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -87,7 +89,8 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
       const res = await adminApi.getFares({
         date_from: dateFrom,
         date_to: dateTo,
-        sector_id: filterSector,
+        origin: originFilter,
+        destination: destFilter,
         vendor_id: filterVendor,
         status: filterStatus,
         search: search.trim(),
@@ -99,7 +102,7 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, filterSector, filterVendor, filterStatus, search, showToast]);
+  }, [dateFrom, dateTo, originFilter, destFilter, filterVendor, filterStatus, search, showToast]);
 
   useEffect(() => {
     loadLookups().catch((err) => showToast(err.message, 'error'));
@@ -309,6 +312,36 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
     }
   };
 
+  const uniqueOrigins = useMemo(() => {
+    const map = new Map();
+    sectors.forEach((s) => {
+      if (destFilter && s.destination.toUpperCase() !== destFilter.toUpperCase()) return;
+      const k = s.origin.toUpperCase();
+      if (!map.has(k)) {
+        map.set(k, {
+          value: s.origin,
+          label: s.origin_code ? `${s.origin} (${s.origin_code})` : s.origin,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [sectors, destFilter]);
+
+  const uniqueDestinations = useMemo(() => {
+    const map = new Map();
+    sectors.forEach((s) => {
+      if (originFilter && s.origin.toUpperCase() !== originFilter.toUpperCase()) return;
+      const k = s.destination.toUpperCase();
+      if (!map.has(k)) {
+        map.set(k, {
+          value: s.destination,
+          label: s.destination_code ? `${s.destination} (${s.destination_code})` : s.destination,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [sectors, originFilter]);
+
   const groupedRegions = useMemo(
     () => groupFaresByRegionSectorFlight(fares),
     [fares]
@@ -394,7 +427,7 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
 
       {/* Filters */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
           {/* Date From */}
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -433,17 +466,35 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
 
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Sector
+              From
             </label>
             <select
-              value={filterSector}
-              onChange={(e) => setFilterSector(e.target.value)}
+              value={originFilter}
+              onChange={(e) => setOriginFilter(e.target.value)}
               className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
             >
-              <option value="">All Sectors</option>
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.origin} → {s.destination}
+              <option value="">Any Origin</option>
+              {uniqueOrigins.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              To
+            </label>
+            <select
+              value={destFilter}
+              onChange={(e) => setDestFilter(e.target.value)}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-amber-500"
+            >
+              <option value="">Any Destination</option>
+              {uniqueDestinations.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
                 </option>
               ))}
             </select>
@@ -587,6 +638,23 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
               >
                 Cards
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode('calendar');
+                  if (dateFrom && dateTo && dateFrom === dateTo) {
+                    setDateFrom('');
+                    setDateTo('');
+                  }
+                }}
+                className={`hidden md:inline-flex rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                  viewMode === 'calendar'
+                    ? 'bg-orange-500 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Calendar
+              </button>
             </div>
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               Showing: <span className="text-slate-900 dark:text-white">{getDateRangeLabel()}</span> ({fares.length} fare{fares.length === 1 ? '' : 's'})
@@ -666,6 +734,17 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
         <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
           No flight fares match your filter. Click <strong>Add Flight Price</strong> to add one.
         </div>
+      ) : viewMode === 'calendar' ? (
+        <>
+          <CalendarFareView
+            fares={fares}
+            mode="admin"
+            onEditFare={openEdit}
+          />
+          <div className="md:hidden text-xs text-center text-slate-500 dark:text-slate-400 py-4">
+            Calendar view is available on desktop screens. Switch to <strong>Grouped</strong> or <strong>Cards</strong> view.
+          </div>
+        </>
       ) : viewMode === 'grouped' ? (
         <div className="space-y-6">
           {groupedRegions.map((reg) => (

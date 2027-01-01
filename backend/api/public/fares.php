@@ -22,6 +22,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
 $date = trim((string)($_GET['date'] ?? date('Y-m-d')));
 $showAllDates = isset($_GET['all_dates']) && ($_GET['all_dates'] === '1' || $_GET['all_dates'] === 'true');
 $sectorId = isset($_GET['sector_id']) && $_GET['sector_id'] !== '' ? (int)$_GET['sector_id'] : null;
+$originFilter = trim((string)($_GET['origin'] ?? ''));
+$destFilter = trim((string)($_GET['destination'] ?? ''));
 $airlineId = isset($_GET['airline_id']) && $_GET['airline_id'] !== '' ? (int)$_GET['airline_id'] : null;
 $search = trim((string)($_GET['search'] ?? ''));
 
@@ -52,6 +54,18 @@ try {
     if ($sectorId !== null && $sectorId > 0) {
         $where[] = 'f.sector_id = ?';
         $params[] = $sectorId;
+    }
+
+    if ($originFilter !== '') {
+        $where[] = '(UPPER(s.origin) = UPPER(?) OR UPPER(COALESCE(s.origin_code, \'\')) = UPPER(?))';
+        $params[] = $originFilter;
+        $params[] = $originFilter;
+    }
+
+    if ($destFilter !== '') {
+        $where[] = '(UPPER(s.destination) = UPPER(?) OR UPPER(COALESCE(s.destination_code, \'\')) = UPPER(?))';
+        $params[] = $destFilter;
+        $params[] = $destFilter;
     }
 
     if ($airlineId !== null && $airlineId > 0) {

@@ -37,12 +37,14 @@ import ThemeToggle from '../components/ThemeToggle';
 import AirlineBadge from '../components/AirlineBadge';
 import SearchableSelect from '../components/SearchableSelect';
 import FooterCredit from '../components/FooterCredit';
+import CalendarFareView from '../components/CalendarFareView';
 
 export default function PublicFaresPage() {
   const [today, setToday] = useState(getTodayISO());
   const [selectedDate, setSelectedDate] = useState(getTodayISO());
   const [allDates, setAllDates] = useState(false);
-  const [sectorId, setSectorId] = useState('');
+  const [originFilter, setOriginFilter] = useState('');
+  const [destFilter, setDestFilter] = useState('');
   const [airlineId, setAirlineId] = useState('');
   const [search, setSearch] = useState('');
   const [meta, setMeta] = useState({
@@ -91,7 +93,8 @@ export default function PublicFaresPage() {
         const res = await publicApi.getFares({
           date: allDates ? '' : selectedDate,
           all_dates: allDates ? '1' : '',
-          sector_id: sectorId,
+          origin: originFilter,
+          destination: destFilter,
           airline_id: airlineId,
           search: search.trim(),
         });
@@ -103,7 +106,7 @@ export default function PublicFaresPage() {
         setRefreshing(false);
       }
     },
-    [selectedDate, allDates, sectorId, airlineId, search]
+    [selectedDate, allDates, originFilter, destFilter, airlineId, search]
   );
 
   useEffect(() => {
@@ -122,24 +125,52 @@ export default function PublicFaresPage() {
     [faresData.fares]
   );
 
-  const selectedSector = useMemo(
-    () => meta.sectors.find((s) => String(s.id) === String(sectorId)),
-    [meta.sectors, sectorId]
-  );
+  // Unique From (Origin) options
+  const fromOptions = useMemo(() => {
+    const map = new Map();
+    (meta.sectors || []).forEach((s) => {
+      if (destFilter && s.destination.toUpperCase() !== destFilter.toUpperCase() && (s.destination_code || '').toUpperCase() !== destFilter.toUpperCase()) {
+        return;
+      }
+      const key = s.origin.toUpperCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          value: s.origin,
+          label: s.origin_code ? `${s.origin} (${s.origin_code})` : s.origin,
+          sublabel: s.origin_code || '',
+          keywords: `${s.origin} ${s.origin_code || ''}`,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [meta.sectors, destFilter]);
 
-  const sectorOptions = useMemo(
-    () =>
-      meta.sectors.map((s) => ({
-        value: String(s.id),
-        label: `${s.origin} → ${s.destination}`,
-        sublabel:
-          s.origin_code && s.destination_code
-            ? `${s.origin_code} - ${s.destination_code}`
-            : '',
-        keywords: `${s.origin} ${s.destination} ${s.origin_code || ''} ${s.destination_code || ''}`,
-      })),
-    [meta.sectors]
-  );
+  // Unique To (Destination) options
+  const toOptions = useMemo(() => {
+    const map = new Map();
+    (meta.sectors || []).forEach((s) => {
+      if (originFilter && s.origin.toUpperCase() !== originFilter.toUpperCase() && (s.origin_code || '').toUpperCase() !== originFilter.toUpperCase()) {
+        return;
+      }
+      const key = s.destination.toUpperCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          value: s.destination,
+          label: s.destination_code ? `${s.destination} (${s.destination_code})` : s.destination,
+          sublabel: s.destination_code || '',
+          keywords: `${s.destination} ${s.destination_code || ''}`,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [meta.sectors, originFilter]);
+
+  const routeTitle = useMemo(() => {
+    if (originFilter && destFilter) return `${originFilter} to ${destFilter}`;
+    if (originFilter) return `Flights from ${originFilter}`;
+    if (destFilter) return `Flights to ${destFilter}`;
+    return 'Best Airline Fares Across Sectors';
+  }, [originFilter, destFilter]);
 
   const handleCopyLink = async () => {
     try {
@@ -171,12 +202,13 @@ export default function PublicFaresPage() {
   const resetFilters = () => {
     setSelectedDate(today);
     setAllDates(false);
-    setSectorId('');
+    setOriginFilter('');
+    setDestFilter('');
     setAirlineId('');
     setSearch('');
   };
 
-  const hasActiveFilters = sectorId || airlineId || search.trim() || allDates || selectedDate !== today;
+  const hasActiveFilters = originFilter || destFilter || airlineId || search.trim() || allDates || selectedDate !== today;
 
   // Quick date pills: always include today + upcoming dates with fares
   const datePills = useMemo(() => {
@@ -251,9 +283,7 @@ export default function PublicFaresPage() {
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight drop-shadow-xs">
-                {selectedSector
-                  ? `${selectedSector.origin} to ${selectedSector.destination}`
-                  : 'Best Airline Fares Across Sectors'}
+                {routeTitle}
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-amber-50">
                 Prices are sorted automatically from lowest to highest. Only currently available tickets are listed.
@@ -323,6 +353,20 @@ export default function PublicFaresPage() {
                   >
                     Cards
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewMode('calendar');
+                      if (!allDates) setAllDates(true);
+                    }}
+                    className={`hidden md:inline-flex rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                      viewMode === 'calendar'
+                        ? 'bg-orange-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Calendar
+                  </button>
                 </div>
               )}
               <button
@@ -341,7 +385,7 @@ export default function PublicFaresPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
             {/* Date Picker with Prev/Next (No back-dated search allowed) */}
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-3">
               <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                 Travel Date
               </label>
@@ -393,19 +437,35 @@ export default function PublicFaresPage() {
               </div>
             </div>
 
-            {/* Sector Selector (Searchable Select2-style) */}
-            <div className="lg:col-span-3">
+            {/* From (Origin) Searchable Dropdown */}
+            <div className="lg:col-span-2">
               <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Sector (Route)
+                From
               </label>
               <SearchableSelect
-                options={sectorOptions}
-                value={sectorId}
-                onChange={setSectorId}
-                placeholder="All Sectors"
-                searchPlaceholder="Search city or airport code..."
+                options={fromOptions}
+                value={originFilter}
+                onChange={setOriginFilter}
+                placeholder="Any Origin"
+                searchPlaceholder="Search origin..."
                 icon={MapPin}
-                emptyText="No matching sectors found"
+                emptyText="No origin found"
+              />
+            </div>
+
+            {/* To (Destination) Searchable Dropdown */}
+            <div className="lg:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                To
+              </label>
+              <SearchableSelect
+                options={toOptions}
+                value={destFilter}
+                onChange={setDestFilter}
+                placeholder="Any Destination"
+                searchPlaceholder="Search destination..."
+                icon={MapPin}
+                emptyText="No destination found"
               />
             </div>
 
@@ -550,6 +610,17 @@ export default function PublicFaresPage() {
               )}
             </div>
           </div>
+        ) : viewMode === 'calendar' ? (
+          <>
+            <CalendarFareView
+              fares={faresData.fares}
+              mode="public"
+              getBookUrl={getBookNowWhatsAppUrl}
+            />
+            <div className="md:hidden text-xs text-center text-slate-500 dark:text-slate-400 py-4">
+              Calendar view is available on desktop screens. Switch to <strong>Grouped</strong> or <strong>Cards</strong> view.
+            </div>
+          </>
         ) : viewMode === 'grouped' ? (
           <div className="space-y-6">
             {groupedRegions.map((reg) => (
