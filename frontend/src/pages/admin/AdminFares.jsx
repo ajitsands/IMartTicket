@@ -21,7 +21,9 @@ import {
   formatFareForWhatsApp,
   formatFaresListForWhatsApp,
   formatPrice,
+  formatShortDate,
   getTodayISO,
+  groupFaresByRegionSectorFlight,
 } from '../../utils/format';
 import Modal from '../../components/Modal';
 import ConfirmModal from '../../components/ConfirmModal';
@@ -66,6 +68,7 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
+  const [viewMode, setViewMode] = useState('grouped');
 
   const loadLookups = useCallback(async () => {
     const [vRes, sRes, aRes] = await Promise.all([
@@ -306,22 +309,23 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
     }
   };
 
+  const groupedRegions = useMemo(
+    () => groupFaresByRegionSectorFlight(fares),
+    [fares]
+  );
+
   const handleCopyAllLiveWhatsApp = async () => {
     const liveFares = fares
       .filter((f) => f.booking_status === 'available')
-      .sort((a, b) => a.display_price - b.display_price);
+      .sort((a, b) => a.travel_date.localeCompare(b.travel_date) || a.display_price - b.display_price);
     if (liveFares.length === 0) {
       showToast('No live available fares in the current list to copy.', 'error');
       return;
     }
     try {
-      const title =
-        dateFrom || dateTo
-          ? `iMart Available Flight Fares (${getDateRangeLabel()})`
-          : 'iMart Available Flight Fares';
-      const text = `${formatFaresListForWhatsApp(liveFares, title)}\n🔗 ${window.location.origin}`;
+      const text = formatFaresListForWhatsApp(liveFares, 'I MART SPECIAL FARE UPDATED');
       await copyToClipboard(text);
-      showToast(`Copied ${liveFares.length} live fare${liveFares.length === 1 ? '' : 's'} for WhatsApp (vendor details hidden).`);
+      showToast(`Copied ${liveFares.length} live fare${liveFares.length === 1 ? '' : 's'} in grouped WhatsApp format (vendor details hidden).`);
     } catch {
       showToast('Could not copy to clipboard.', 'error');
     }
@@ -559,8 +563,34 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
               All Dates
             </button>
           </div>
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Showing: <span className="text-slate-900 dark:text-white">{getDateRangeLabel()}</span> ({fares.length} fare{fares.length === 1 ? '' : 's'})
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setViewMode('grouped')}
+                className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                  viewMode === 'grouped'
+                    ? 'bg-orange-500 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Grouped
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                  viewMode === 'cards'
+                    ? 'bg-orange-500 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Cards
+              </button>
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Showing: <span className="text-slate-900 dark:text-white">{getDateRangeLabel()}</span> ({fares.length} fare{fares.length === 1 ? '' : 's'})
+            </div>
           </div>
         </div>
       </div>
@@ -635,6 +665,163 @@ export default function AdminFares({ showToast, openAddSignal, onFindDuplicates 
       ) : fares.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
           No flight fares match your filter. Click <strong>Add Flight Price</strong> to add one.
+        </div>
+      ) : viewMode === 'grouped' ? (
+        <div className="space-y-6">
+          {groupedRegions.map((reg) => (
+            <section key={reg.region} className="space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 px-3.5 py-1 text-xs font-extrabold tracking-wider text-white shadow-xs">
+                  <span>✨ {reg.region}</span>
+                </span>
+                <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+              </div>
+
+              <div className="space-y-3">
+                {reg.sectors.map((sec) => (
+                  <div
+                    key={sec.sectorKey}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
+                  >
+                    <div className="bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-200/70 dark:border-amber-900/50 px-4 py-2.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                        <span>✈️ {sec.origin} - {sec.destination}</span>
+                      </div>
+                      {sec.origin_code && sec.destination_code && (
+                        <span className="text-[11px] font-mono font-bold text-orange-700 dark:text-amber-300 bg-white/80 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                          {sec.origin_code} → {sec.destination_code}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {sec.flights.map((fl) => (
+                        <div key={fl.flightLabel} className="p-3.5 space-y-2">
+                          <div className="flex items-center gap-2.5">
+                            <AirlineBadge
+                              size="sm"
+                              name={fl.airline_name}
+                              code={fl.airline_code}
+                              color={fl.color_hex}
+                              logo={fl.airline_logo}
+                            />
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                              {fl.airline_name}
+                            </span>
+                            <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                              ({fl.flightLabel})
+                            </span>
+                            {fl.baggage && (
+                              <span className="text-[11px] font-bold text-orange-600 dark:text-amber-400">
+                                🎒 {fl.baggage}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+                            {fl.fares.map((f) => {
+                              const isCompleted = f.booking_status === 'completed';
+                              const isChecked = selectedIds.includes(f.id);
+                              const vendorColor = f.vendor_color || '#6366f1';
+                              return (
+                                <div
+                                  key={f.id}
+                                  style={{ borderLeft: `4px solid ${vendorColor}` }}
+                                  className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+                                    isChecked
+                                      ? 'bg-red-50/50 dark:bg-red-950/20'
+                                      : isCompleted
+                                      ? 'bg-slate-50 dark:bg-slate-800/40 opacity-65'
+                                      : 'bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => toggleSelectFare(f.id)}
+                                      className="h-4 w-4 rounded border-slate-300 accent-orange-500 cursor-pointer"
+                                    />
+                                    <span className="text-xs font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
+                                      {formatShortDate(f.travel_date)}
+                                    </span>
+                                    <span
+                                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                                      style={{ backgroundColor: vendorColor }}
+                                      title={`${f.vendor_name} (${f.vendor_mobile})`}
+                                    >
+                                      {f.vendor_code}
+                                    </span>
+                                    {f.seats_info && (
+                                      <span className="rounded bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 dark:text-amber-300">
+                                        {f.seats_info}
+                                      </span>
+                                    )}
+                                    {isCompleted && (
+                                      <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                        Completed
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <div className="text-right mr-1">
+                                      <span className="text-[10px] text-slate-400 mr-1.5">
+                                        {formatPrice(f.base_price, f.currency)}+{formatPrice(f.margin_amount, f.currency)}
+                                      </span>
+                                      <span className={`text-sm font-extrabold ${isCompleted ? 'line-through text-slate-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                        {formatPrice(f.display_price, f.currency)}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleCompleted(f)}
+                                      title={isCompleted ? 'Reopen fare' : 'Mark Booking Completed'}
+                                      className={`rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                                        isCompleted
+                                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
+                                          : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                      }`}
+                                    >
+                                      {isCompleted ? 'Reopen' : 'Complete'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyFareWhatsApp(f)}
+                                      title="Copy for WhatsApp"
+                                      className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                                    >
+                                      {copiedFareId === f.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEdit(f)}
+                                      title="Edit fare"
+                                      className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDelete(f)}
+                                      title="Delete fare"
+                                      className="rounded-lg border border-red-200 dark:border-red-900/70 p-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       ) : (
         <div className="space-y-3">

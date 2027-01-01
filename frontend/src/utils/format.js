@@ -93,16 +93,207 @@ export function formatFareForWhatsApp(fare, { includeSeats = false } = {}) {
   return lines.join('\n');
 }
 
+const COUNTRY_BY_CODE = {
+  // India
+  COK: 'INDIA', CCJ: 'INDIA', CNN: 'INDIA', TRV: 'INDIA', TRZ: 'INDIA',
+  IXE: 'INDIA', BOM: 'INDIA', DEL: 'INDIA', BLR: 'INDIA', MAA: 'INDIA', HYD: 'INDIA',
+  // UAE
+  DXB: 'UAE', AUH: 'UAE', SHJ: 'UAE', AAN: 'UAE', RKT: 'UAE',
+  // Saudi
+  JED: 'SAUDI', RUH: 'SAUDI', DMM: 'SAUDI', MED: 'SAUDI',
+  // Qatar
+  DOH: 'QATAR',
+  // Bahrain
+  BAH: 'BAHRAIN',
+  // Oman
+  MCT: 'OMAN', SLL: 'OMAN',
+  // Kuwait
+  KWI: 'KUWAIT',
+};
+
+const REGION_ORDER = [
+  'INDIA-UAE',
+  'INDIA-SAUDI',
+  'INDIA-QATAR',
+  'INDIA-BAHRAIN',
+  'INDIA-OMAN',
+  'INDIA-KUWAIT',
+  'UAE-INDIA',
+  'SAUDI-INDIA',
+  'QATAR-INDIA',
+  'BAHRAIN-INDIA',
+  'OMAN-INDIA',
+  'KUWAIT-INDIA',
+  'DOMESTIC',
+];
+
+export function getSectorRegion(fare) {
+  const o = (fare.origin_code || '').toUpperCase();
+  const d = (fare.destination_code || '').toUpperCase();
+  const c1 = COUNTRY_BY_CODE[o] || '';
+  const c2 = COUNTRY_BY_CODE[d] || '';
+  if (c1 && c2) {
+    if (c1 === c2) return c1 === 'INDIA' ? 'DOMESTIC' : `${c1}-${c2}`;
+    return `${c1}-${c2}`;
+  }
+  return 'OTHER SECTORS';
+}
+
+export function extractShortBaggage(text) {
+  if (!text) return '';
+  const m1 = String(text).match(/(\d+\s*\+\s*\d+\s*(?:KG)?|\d+\s*(?:x|\*)\s*\d+\s*KG|\d+\s*KG|\d+\s*PC)/i);
+  if (!m1) return '';
+  return m1[1].toUpperCase().replace(/\s+/g, '');
+}
+
 /**
- * Formats a list of flight fares as a WhatsApp broadcast message.
+ * Groups fares into:
+ * Region (e.g. INDIA-UAE) -> Sector (e.g. KOZHIKODE - DUBAI) -> Flight (e.g. IX-391) -> Entries[]
+ */
+export function groupFaresByRegionSectorFlight(fares = []) {
+  const regionMap = new Map();
+
+  for (const fare of fares) {
+    const region = getSectorRegion(fare);
+    if (!regionMap.has(region)) {
+      regionMap.set(region, { region, sectors: new Map() });
+    }
+    const rObj = regionMap.get(region);
+
+    const sectorKey = `${(fare.origin || fare.origin_code || '').toUpperCase()}|${(fare.destination || fare.destination_code || '').toUpperCase()}`;
+    if (!rObj.sectors.has(sectorKey)) {
+      rObj.sectors.set(sectorKey, {
+        sectorKey,
+        origin: fare.origin || fare.origin_code || '',
+        destination: fare.destination || fare.destination_code || '',
+        origin_code: fare.origin_code || '',
+        destination_code: fare.destination_code || '',
+        flights: new Map(),
+      });
+    }
+    const sObj = rObj.sectors.get(sectorKey);
+
+    const flightLabel = (fare.flight_number || fare.airline_code || fare.airline_name || 'FLIGHT').toUpperCase();
+    if (!sObj.flights.has(flightLabel)) {
+      sObj.flights.set(flightLabel, {
+        flightLabel,
+        airline_name: fare.airline_name || '',
+        airline_code: fare.airline_code || '',
+        airline_logo: fare.airline_logo || '',
+        color_hex: fare.color_hex || '#0284c7',
+        baggage: '',
+        fares: [],
+      });
+    }
+    const flObj = sObj.flights.get(flightLabel);
+    if (!flObj.baggage) {
+      flObj.baggage = extractShortBaggage(fare.description || fare.notes || '');
+    }
+    flObj.fares.push(fare);
+  }
+
+  const regions = Array.from(regionMap.values()).map((r) => ({
+    region: r.region,
+    sectors: Array.from(r.sectors.values()).map((s) => ({
+      ...s,
+      flights: Array.from(s.flights.values()).map((fl) => ({
+        ...fl,
+        fares: [...fl.fares].sort(
+          (a, b) => a.travel_date.localeCompare(b.travel_date) || Number(a.display_price) - Number(b.display_price)
+        ),
+      })),
+    })),
+  }));
+
+  regions.sort((a, b) => {
+    const ia = REGION_ORDER.indexOf(a.region);
+    const ib = REGION_ORDER.indexOf(b.region);
+    if (ia === -1 && ib === -1) return a.region.localeCompare(b.region);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+
+  return regions;
+}
+
+/**
+ * Compresses dates within the same month that share the exact same price:
+ * e.g. [08 Jan 28300, 09 Jan 28300, 10 Jan 28300] -> "08,09,10 Jan - 28300"
+ */
+function formatCompressedDatePriceLines(fares) {
+  const buckets = new Map();
+  for (const f of fares) {
+    const [y, m, d] = f.travel_date.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const mon = dt.toLocaleDateString('en-GB', { month: 'short' });
+    const price = Math.round(Number(f.display_price || 0));
+    const key = `${y}-${m}|${mon}|${price}`;
+    if (!buckets.has(key)) {
+      buckets.set(key, { sortDate: f.travel_date, mon, price, days: [] });
+    }
+    const dayStr = String(d).padStart(2, '0');
+    const b = buckets.get(key);
+    if (!b.days.includes(dayStr)) {
+      b.days.push(dayStr);
+    }
+  }
+
+  return Array.from(buckets.values())
+    .sort((a, b) => a.sortDate.localeCompare(b.sortDate))
+    .map((b) => `${b.days.join(',')} ${b.mon} - ${b.price}`);
+}
+
+/**
+ * Formats a list of flight fares as a grouped WhatsApp message:
+ *
+ * I MART SPECIAL FARE UPDATED
+ * DD/MM/YYYY
+ * ✈️✈️✈️✈️✈️✈️
+ *
+ * ✨INDIA-UAE✨
+ *
+ * ✈️KOZHIKODE - DUBAI (IX-391) 🎒30KG
+ * 01 Jan - 36800
+ * 08,09,10 Jan - 28300
+ *
  * PRIVACY: Never includes vendor details, base price, or margin.
  */
-export function formatFaresListForWhatsApp(fares, title = 'iMart Available Flight Fares') {
+export function formatFaresListForWhatsApp(fares, title = 'I MART SPECIAL FARE UPDATED') {
   if (!fares || fares.length === 0) return '';
-  const header = `*${title}*\n${'─'.repeat(24)}`;
-  const body = fares.map((f, idx) => `${idx + 1}. ${formatFareForWhatsApp(f)}`).join('\n\n');
-  const footer = `${'─'.repeat(24)}\n_Subject to seat availability at booking._`;
-  return `${header}\n\n${body}\n\n${footer}`;
+
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+
+  const regions = groupFaresByRegionSectorFlight(fares);
+  const out = [
+    title && title.toUpperCase().includes('I MART') ? title.toUpperCase() : 'I MART SPECIAL FARE UPDATED',
+    `${dd}/${mm}/${yyyy}`,
+    '✈️✈️✈️✈️✈️✈️',
+  ];
+
+  for (const r of regions) {
+    out.push('');
+    out.push(`✨${r.region}✨`);
+
+    for (const s of r.sectors) {
+      s.flights.forEach((fl, idx) => {
+        out.push('');
+        const bag = fl.baggage ? ` 🎒${fl.baggage}` : '';
+        if (idx === 0) {
+          out.push(`✈️${s.origin.toUpperCase()} - ${s.destination.toUpperCase()} (${fl.flightLabel})${bag}`);
+        } else {
+          out.push(`(${fl.flightLabel})${bag}`);
+        }
+        const lines = formatCompressedDatePriceLines(fl.fares);
+        out.push(...lines);
+      });
+    }
+  }
+
+  return out.join('\n');
 }
 
 export async function copyToClipboard(text) {

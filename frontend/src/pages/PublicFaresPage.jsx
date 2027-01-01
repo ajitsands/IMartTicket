@@ -31,6 +31,7 @@ import {
   formatTimeAgo,
   formatWeekday,
   getTodayISO,
+  groupFaresByRegionSectorFlight,
 } from '../utils/format';
 import ThemeToggle from '../components/ThemeToggle';
 import AirlineBadge from '../components/AirlineBadge';
@@ -67,6 +68,7 @@ export default function PublicFaresPage() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [viewMode, setViewMode] = useState('grouped');
 
   const loadMeta = useCallback(async () => {
     try {
@@ -114,6 +116,11 @@ export default function PublicFaresPage() {
     }, search ? 250 : 0);
     return () => clearTimeout(timer);
   }, [loadFares, search]);
+
+  const groupedRegions = useMemo(
+    () => groupFaresByRegionSectorFlight(faresData.fares || []),
+    [faresData.fares]
+  );
 
   const selectedSector = useMemo(
     () => meta.sectors.find((s) => String(s.id) === String(sectorId)),
@@ -291,6 +298,32 @@ export default function PublicFaresPage() {
                 >
                   Reset
                 </button>
+              )}
+              {faresData.fares.length > 0 && (
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grouped')}
+                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                      viewMode === 'grouped'
+                        ? 'bg-orange-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Grouped
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('cards')}
+                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                      viewMode === 'cards'
+                        ? 'bg-orange-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Cards
+                  </button>
+                </div>
               )}
               <button
                 type="button"
@@ -516,6 +549,124 @@ export default function PublicFaresPage() {
                 </button>
               )}
             </div>
+          </div>
+        ) : viewMode === 'grouped' ? (
+          <div className="space-y-6">
+            {groupedRegions.map((reg) => (
+              <section key={reg.region} className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 px-3.5 py-1 text-xs font-extrabold tracking-wider text-white shadow-xs">
+                    <Sparkles className="h-3.5 w-3.5 text-yellow-200" />
+                    <span>{reg.region}</span>
+                  </span>
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {reg.sectors.map((sec) => (
+                    <div
+                      key={sec.sectorKey}
+                      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
+                    >
+                      <div className="bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-200/70 dark:border-amber-900/50 px-4 py-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white min-w-0">
+                          <Plane className="h-4 w-4 text-orange-500 shrink-0 -rotate-45" />
+                          <span className="truncate">
+                            {sec.origin} - {sec.destination}
+                          </span>
+                        </div>
+                        {sec.origin_code && sec.destination_code && (
+                          <span className="text-[11px] font-mono font-bold text-orange-700 dark:text-amber-300 bg-white/80 dark:bg-slate-800 px-2 py-0.5 rounded-md shrink-0">
+                            {sec.origin_code} → {sec.destination_code}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {sec.flights.map((fl) => (
+                          <div key={fl.flightLabel} className="p-3.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <AirlineBadge
+                                  size="sm"
+                                  name={fl.airline_name}
+                                  code={fl.airline_code}
+                                  color={fl.color_hex}
+                                  logo={fl.airline_logo}
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                      {fl.airline_name}
+                                    </span>
+                                    <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                                      ({fl.flightLabel})
+                                    </span>
+                                  </div>
+                                  {fl.baggage && (
+                                    <span className="text-[10px] font-bold text-orange-600 dark:text-amber-400">
+                                      🎒 {fl.baggage}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+                              {fl.fares.map((fare) => (
+                                <div
+                                  key={fare.id}
+                                  className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-800/30 hover:bg-amber-50/40 dark:hover:bg-slate-800/60 transition-colors"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                                      <span>{formatShortDate(fare.travel_date)}</span>
+                                      <span className="text-[10px] font-medium text-slate-400">
+                                        {formatWeekday(fare.travel_date)}
+                                      </span>
+                                      {fare.departure_time && (
+                                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                                          • {fare.departure_time}
+                                        </span>
+                                      )}
+                                      {fare.seats_info && (
+                                        <span className="rounded bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.2 text-[10px] font-bold text-orange-700 dark:text-amber-300">
+                                          {fare.seats_info}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {fare.description && (
+                                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[260px]" title={fare.description}>
+                                        {fare.description}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                                      {formatPrice(fare.display_price, fare.currency)}
+                                    </span>
+                                    <a
+                                      href={getBookNowWhatsAppUrl(fare)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white transition-colors"
+                                    >
+                                      <MessageCircle className="h-3 w-3" />
+                                      <span>Book</span>
+                                    </a>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
         ) : (
           <div className="space-y-3">
