@@ -218,19 +218,30 @@ export function groupFaresByRegionSectorFlight(fares = []) {
 }
 
 /**
- * Compresses dates within the same month that share the exact same price:
+ * Keeps ONLY the single lowest price per travel_date within a flight,
+ * then compresses dates within the same month that share the exact same price:
  * e.g. [08 Jan 28300, 09 Jan 28300, 10 Jan 28300] -> "08,09,10 Jan - 28300"
  */
 function formatCompressedDatePriceLines(fares) {
-  const buckets = new Map();
+  // Step 1: Deduplicate by travel_date, keeping only the single lowest display_price
+  const lowestByDate = new Map();
   for (const f of fares) {
-    const [y, m, d] = f.travel_date.split('-').map(Number);
+    const price = Math.round(Number(f.display_price || 0));
+    const existing = lowestByDate.get(f.travel_date);
+    if (!existing || price < existing.price) {
+      lowestByDate.set(f.travel_date, { travel_date: f.travel_date, price });
+    }
+  }
+
+  // Step 2: Compress dates in the same month sharing the same lowest price
+  const buckets = new Map();
+  for (const { travel_date, price } of lowestByDate.values()) {
+    const [y, m, d] = travel_date.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
     const mon = dt.toLocaleDateString('en-GB', { month: 'short' });
-    const price = Math.round(Number(f.display_price || 0));
     const key = `${y}-${m}|${mon}|${price}`;
     if (!buckets.has(key)) {
-      buckets.set(key, { sortDate: f.travel_date, mon, price, days: [] });
+      buckets.set(key, { sortDate: travel_date, mon, price, days: [] });
     }
     const dayStr = String(d).padStart(2, '0');
     const b = buckets.get(key);
@@ -241,7 +252,10 @@ function formatCompressedDatePriceLines(fares) {
 
   return Array.from(buckets.values())
     .sort((a, b) => a.sortDate.localeCompare(b.sortDate))
-    .map((b) => `${b.days.join(',')} ${b.mon} - ${b.price}`);
+    .map((b) => {
+      b.days.sort((x, y) => Number(x) - Number(y));
+      return `${b.days.join(',')} ${b.mon} - ${b.price}`;
+    });
 }
 
 /**
