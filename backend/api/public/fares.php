@@ -113,14 +113,13 @@ try {
     $rows = $stmt->fetchAll();
 
     // Rows are already sorted by display_price ASC.
-    // Deduplicate so public users see ONLY ONE (the lowest price) per
-    // travel_date + sector + airline + normalized flight_number.
+    // Deduplicate so public users see ONLY ONE (the single lowest price) per
+    // travel_date + sector + airline (even if different flight numbers exist).
     $seenFlights = [];
     $lowestPerGroup = [];
     $fares = [];
     foreach ($rows as $row) {
-        $normFlight = strtoupper(preg_replace('/[\s\-]/', '', (string)($row['flight_number'] ?? '')) ?? '');
-        $dedupKey = $row['travel_date'] . '|' . $row['sector_id'] . '|' . $row['airline_id'] . '|' . $normFlight;
+        $dedupKey = $row['travel_date'] . '|' . $row['sector_id'] . '|' . $row['airline_id'];
         if (isset($seenFlights[$dedupKey])) {
             continue;
         }

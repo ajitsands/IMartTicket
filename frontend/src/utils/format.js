@@ -276,12 +276,28 @@ function formatCompressedDatePriceLines(fares) {
 export function formatFaresListForWhatsApp(fares, title = 'I MART SPECIAL FARE UPDATED') {
   if (!fares || fares.length === 0) return '';
 
+  // Step 0: Keep ONLY the single lowest price per (travel_date + sector + airline)
+  // so the same airline never appears twice on the same date in WhatsApp output.
+  const lowestPerSectorAirlineDate = new Map();
+  for (const f of fares) {
+    const oKey = (f.origin || f.origin_code || '').toUpperCase();
+    const dKey = (f.destination || f.destination_code || '').toUpperCase();
+    const aKey = (f.airline_code || f.airline_name || '').toUpperCase();
+    const key = `${f.travel_date}|${oKey}|${dKey}|${aKey}`;
+    const price = Number(f.display_price || 0);
+    const existing = lowestPerSectorAirlineDate.get(key);
+    if (!existing || price < Number(existing.display_price || 0)) {
+      lowestPerSectorAirlineDate.set(key, f);
+    }
+  }
+  const dedupedFares = Array.from(lowestPerSectorAirlineDate.values());
+
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, '0');
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const yyyy = now.getFullYear();
 
-  const regions = groupFaresByRegionSectorFlight(fares);
+  const regions = groupFaresByRegionSectorFlight(dedupedFares);
   const out = [
     title && title.toUpperCase().includes('I MART') ? title.toUpperCase() : 'I MART SPECIAL FARE UPDATED',
     `${dd}/${mm}/${yyyy}`,
