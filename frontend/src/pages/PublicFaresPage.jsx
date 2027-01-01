@@ -235,7 +235,7 @@ export default function PublicFaresPage() {
             />
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
-                <span className="text-rose-600">i</span>Mart Flight Prices
+                <span className="text-rose-600">I MART</span> SPECIAL FARE
               </h1>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                 Live Lowest Available Fares
