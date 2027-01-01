@@ -179,7 +179,11 @@ function isSectionBannerLine(line) {
 }
 
 function isInfantLine(line) {
-  return /infant\s*fare|\binfant\b/i.test(line);
+  return /infant\s*fare|\binfant\b/i.test(line.replace(/\*/g, ''));
+}
+
+function isB2BLine(line) {
+  return /\bb2b\b/i.test(line.replace(/\*/g, ''));
 }
 
 function parseDepartureTimeLine(line) {
@@ -190,15 +194,20 @@ function parseDepartureTimeLine(line) {
 }
 
 function isMetaInfoLine(line) {
-  return /^(cabin\s*baggage|baggage\s*[:\-]|\(?meal\b)/i.test(stripEmojis(line));
+  return /^(cabin\s*baggage|baggage\s*[:\-]|\(?meal\b)/i.test(stripEmojis(line).replace(/\*/g, '').trim());
 }
 
 function parseInlineBulletFareLine(rawLine) {
-  // Matches Format A:
+  // Matches Format A (with or without WhatsApp bold asterisks):
   //   "* 02 JAN CCJ JED   - 6E - 42900"
-  //   "* 12 JAN CCJ JED   - SV 717 - 40900"
-  //   "* 01 JAN COK JED   - SV 775 - 37900"
-  const cleaned = stripEmojis(rawLine).replace(/^[*•·\-]\s*/, '').trim();
+  //   "* 03 JAN CCJ *JED*   - *6E* - 42900"
+  //   "* 12 JAN CCJ *JED*   - *SV 717* - 40900"
+  //   "* 08 JAN CCJ *DMM*   - *6E 87* - 26500"
+  const cleaned = stripEmojis(rawLine)
+    .replace(/^[*•·\-]\s*/, '')
+    .replace(/\*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const m = cleaned.match(
     /^(\d{1,2})\s*[\-\/]?\s*(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEPT?|SEPTEMBER|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\.?(?:\s+(\d{2,4}))?\s+([A-Za-z]{3})\s*[\-\/]?\s*([A-Za-z]{3})\s*[-–—:]+\s*([A-Za-z]{2}|[0-9][A-Za-z]|[A-Za-z][0-9])(?:\s*[\-]?\s*(\d{2,4}(?:\s*\/\s*\d{2,4})?))?\s*[-–—:]+\s*(?:RS\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
   );
@@ -294,11 +303,12 @@ function extractAirlineAndFlight(text) {
 }
 
 function extractBaggage(text) {
-  const mFull = text.match(/BAGGAGE\s*[:\-]\s*(.+)$/i);
+  const cleaned = text.replace(/(\d)\*(\d)/g, '$1x$2').replace(/\*/g, ' ').replace(/\s+/g, ' ').trim();
+  const mFull = cleaned.match(/BAGGAGE\s*[:\-]\s*(.+)$/i);
   if (mFull) {
     return mFull[1].replace(/\s+/g, ' ').trim();
   }
-  const m1 = text.match(/(\d+\s*\+\s*\d+\s*(?:KG)?|\d+\s*KG|\d+\s*PC)/i);
+  const m1 = cleaned.match(/(\d+\s*\+\s*\d+\s*(?:KG)?|\d+\s*KG|\d+\s*PC)/i);
   if (!m1) return '';
   let val = m1[1].toUpperCase().replace(/\s+/g, '');
   if (!val.endsWith('KG') && !val.endsWith('PC')) val += ' KG';
@@ -660,8 +670,13 @@ export function parseWhatsAppFares(rawText, options = {}) {
 
     if (isInfantLine(line)) {
       if (currentSector) {
-        currentSector.infant_note = stripEmojis(line);
+        currentSector.infant_note = stripEmojis(line).replace(/\*/g, '').replace(/\s+/g, ' ').trim();
       }
+      continue;
+    }
+
+    // Never leak wholesale "B2B LESS - ..." lines into public fare description
+    if (isB2BLine(line)) {
       continue;
     }
 
